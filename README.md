@@ -8,6 +8,10 @@ clear payout table, and a bonus Wild symbol.
 
 ## ▶ Play instantly (no Unity needed)
 
+[Play the browser demo](https://ankushsingh21123-blip.github.io/underpin-unity-slot-game/).
+It uses practice credits with no cash value. Your device's reduced-motion setting skips reel animation.
+After editing the browser files, rebuild the Pages copy with <code>node scripts/build-preview.js</code>.
+
 Open `web/index.html` in any browser. The web build mirrors the Unity
 C# logic 1:1 — same symbol weights, payouts and Wild rule — so the
 gameplay can be reviewed exactly as designed.

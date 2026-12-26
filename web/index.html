@@ -39,12 +39,27 @@
   th { color: #9d8fd0; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
   td:last-child, th:last-child { text-align: right; }
   .note { color: #9d8fd0; font-size: .8rem; margin-top: 14px; }
+  @media (max-width: 460px) {
+    body { padding: 8px; }
+    .machine { padding: 12px; }
+    .reels, .hud { gap: 6px; }
+    .reel { height: 100px; }
+    .reel .glyph { font-size: 2.5rem; }
+    .reel .name { font-size: .65rem; }
+    .hud div { padding: 6px 2px; }
+    .controls { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 6px; }
+    #spin, button { padding: 13px 4px; }
+    #reset { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reel.win, .reel.spinning .glyph { animation: none; }
+  }
 </style>
 </head>
 <body>
 <main class="machine">
   <h1>🎰 Slot Machine</h1>
-  <p class="sub">Three of a kind wins. 🃏 Wild substitutes for any symbol.</p>
+  <p class="sub">Practice credits only. No cash value. Three of a kind wins. 🃏 Wild substitutes for any symbol.</p>
 
   <section class="reels" aria-label="Slot reels">
     <div class="reel" id="reel-0"><div class="glyph">🍒</div><div class="name">Cherry</div></div>
@@ -109,6 +124,11 @@
   // Animate one reel with an ease-out symbol cycle, landing on `result`.
   // Outcome is decided by RNG before animation starts, as in real slots.
   function spinReel(reelEl, result, duration) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      reelEl.classList.remove('win');
+      showSymbol(reelEl, result);
+      return Promise.resolve();
+    }
     return new Promise(function (resolve) {
       var start = performance.now();
       reelEl.classList.add('spinning');
@@ -132,7 +152,11 @@
     if (spinning) return;
     var bet = BETS[betIndex];
     if (!wallet.tryPlaceBet(bet)) { refresh('Not enough credits for that bet. Reset to play again.'); return; }
-    spinning = true; spinBtn.disabled = true;
+    spinning = true;
+    spinBtn.setAttribute('aria-disabled', 'true');
+    document.querySelectorAll('.controls button:not(#spin)').forEach(function (button) {
+      button.disabled = true;
+    });
     lastWinEl.textContent = '0';
     refresh('Spinning…');
 
@@ -152,7 +176,11 @@
         } else {
           refresh('No match. Spin again!');
         }
-        spinning = false; spinBtn.disabled = false;
+        spinning = false;
+        spinBtn.removeAttribute('aria-disabled');
+        document.querySelectorAll('.controls button:not(#spin)').forEach(function (button) {
+          button.disabled = false;
+        });
       });
   });
 
@@ -163,7 +191,15 @@
     if (!spinning) { betIndex = Math.max(betIndex - 1, 0); refresh(); }
   });
   document.getElementById('reset').addEventListener('click', function () {
-    if (!spinning) { wallet = L.createWallet(1000); lastWinEl.textContent = '0'; refresh('Balance reset to 1000.'); }
+    if (spinning) return;
+    wallet = L.createWallet(1000);
+    betIndex = 0;
+    lastWinEl.textContent = '0';
+    ['cherry', 'bell', 'seven'].forEach(function (id, index) {
+      reelEls[index].classList.remove('win');
+      showSymbol(reelEls[index], id);
+    });
+    refresh('Balance reset to 1000.');
   });
 
   refresh();

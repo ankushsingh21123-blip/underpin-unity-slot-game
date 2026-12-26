@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Underpin Slot Machine — Ankush Singh</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; min-height: 100vh;
+         display: flex; align-items: center; justify-content: center; padding: 20px;
+         background: radial-gradient(1000px 600px at 50% -10%, #3b2d6b, #14101f 70%); color: #f4f1ff; }
+  .machine { width: min(560px, 100%); background: linear-gradient(180deg, #241b3f, #1a1430);
+             border: 1px solid #4a3a7a; border-radius: 24px; padding: 28px;
+             box-shadow: 0 24px 60px rgba(0,0,0,.55); text-align: center; }
+  h1 { font-size: 1.6rem; letter-spacing: .04em; }
+  .sub { color: #b9aede; font-size: .9rem; margin: 6px 0 20px; }
+  .reels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
+  .reel { background: #fff8ec; border-radius: 16px; height: 132px; display: flex;
+          flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+          box-shadow: inset 0 -10px 18px rgba(0,0,0,.15); overflow: hidden; }
+  .reel .glyph { font-size: 3.4rem; line-height: 1; }
+  .reel .name { color: #5a4a2a; font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .reel.spinning .glyph { filter: blur(2px); animation: shake .12s infinite alternate; }
+  .reel.win { outline: 4px solid #ffd166; animation: pulse .5s ease-in-out 4 alternate; }
+  @keyframes shake { from { transform: translateY(-4px); } to { transform: translateY(4px); } }
+  @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.05); } }
+  .hud { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+  .hud div { flex: 1; background: #120e22; border: 1px solid #382c5e; border-radius: 12px; padding: 10px; }
+  .hud span { display: block; color: #9d8fd0; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+  .hud strong { font-size: 1.25rem; }
+  #message { min-height: 1.5em; font-weight: 600; margin-bottom: 16px; }
+  .controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  button { border: 0; border-radius: 999px; padding: 13px 26px; font-size: 1rem; font-weight: 700;
+           cursor: pointer; background: #382c5e; color: #f4f1ff; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  #spin { background: linear-gradient(180deg, #ffd166, #f4a261); color: #3a2403; padding: 13px 44px; }
+  table { width: 100%; margin-top: 22px; border-collapse: collapse; font-size: .9rem; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid #382c5e; text-align: left; }
+  th { color: #9d8fd0; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
+  td:last-child, th:last-child { text-align: right; }
+  .note { color: #9d8fd0; font-size: .8rem; margin-top: 14px; }
+  @media (max-width: 460px) {
+    body { padding: 8px; }
+    .machine { padding: 12px; }
+    .reels, .hud { gap: 6px; }
+    .reel { height: 100px; }
+    .reel .glyph { font-size: 2.5rem; }
+    .reel .name { font-size: .65rem; }
+    .hud div { padding: 6px 2px; }
+    .controls { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 6px; }
+    #spin, button { padding: 13px 4px; }
+    #reset { grid-column: 1 / -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reel.win, .reel.spinning .glyph { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main class="machine">
+  <h1>🎰 Slot Machine</h1>
+  <p class="sub">Practice credits only. No cash value. Three of a kind wins. 🃏 Wild substitutes for any symbol.</p>
+
+  <section class="reels" aria-label="Slot reels">
+    <div class="reel" id="reel-0"><div class="glyph">🍒</div><div class="name">Cherry</div></div>
+    <div class="reel" id="reel-1"><div class="glyph">🔔</div><div class="name">Bell</div></div>
+    <div class="reel" id="reel-2"><div class="glyph">7️⃣</div><div class="name">Seven</div></div>
+  </section>
+
+  <section class="hud">
+    <div><span>Balance</span><strong id="balance">1000</strong></div>
+    <div><span>Bet</span><strong id="bet">10</strong></div>
+    <div><span>Last win</span><strong id="lastWin">0</strong></div>
+  </section>
+
+  <p id="message" role="status">Place your bet and spin.</p>
+
+  <div class="controls">
+    <button id="betDown" type="button">Bet −</button>
+    <button id="spin" type="button">SPIN</button>
+    <button id="betUp" type="button">Bet +</button>
+    <button id="reset" type="button">Reset 1000</button>
+  </div>
+
+  <table aria-label="Payout table">
+    <thead><tr><th>Three of a kind</th><th>Pays</th></tr></thead>
+    <tbody id="payouts"></tbody>
+  </table>
+  <p class="note">Web build mirrors the Unity C# logic 1:1 (same weights, payouts, Wild rule) so the game can be reviewed instantly without Unity installed.</p>
+</main>
+
+<script>
+/*
+ * Pure slot logic, mirrored 1:1 from the Unity C# classes
+ * (SymbolTable / WeightedRandom / PayoutCalculator / Wallet).
+ * No DOM access here, so it is unit-testable in Node (see ../tests).
+ */
+(function (global) {
+  'use strict';
+
+  // Single source of truth: weight = frequency out of 100,
+  // payout = multiplier of total bet for three of a kind.
+  var SYMBOLS = [
+    { id: 'cherry',  name: 'Cherry',  glyph: '🍒', weight: 30, payout: 5 },
+    { id: 'lemon',   name: 'Lemon',   glyph: '🍋', weight: 25, payout: 8 },
+    { id: 'bell',    name: 'Bell',    glyph: '🔔', weight: 20, payout: 12 },
+    { id: 'star',    name: 'Star',    glyph: '⭐', weight: 12, payout: 20 },
+    { id: 'diamond', name: 'Diamond', glyph: '💎', weight: 7,  payout: 50 },
+    { id: 'seven',   name: 'Seven',   glyph: '7️⃣', weight: 4,  payout: 100 },
+    // Bonus symbol: substitutes for any symbol.
+    { id: 'wild',    name: 'Wild',    glyph: '🃏', weight: 2,  payout: 150 }
+  ];
+
+  var TOTAL_WEIGHT = SYMBOLS.reduce(function (sum, s) { return sum + s.weight; }, 0);
+
+  function symbolById(id) {
+    for (var i = 0; i < SYMBOLS.length; i++) if (SYMBOLS[i].id === id) return SYMBOLS[i];
+    throw new Error('Unknown symbol: ' + id);
+  }
+
+  // Deterministic RNG for tests (mulberry32); production uses Math.random.
+  function seededRandom(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Weighted draw: probability proportional to symbol weight.
+  function nextSymbol(random) {
+    var roll = Math.floor((random || Math.random)() * TOTAL_WEIGHT);
+    for (var i = 0; i < SYMBOLS.length; i++) {
+      if (roll < SYMBOLS[i].weight) return SYMBOLS[i].id;
+      roll -= SYMBOLS[i].weight;
+    }
+    return 'cherry'; // Unreachable.
+  }
+
+  /*
+   * Win rule (per assignment): all three slots show the same symbol.
+   * Bonus rule: Wild substitutes for any symbol; three Wilds = top prize.
+   */
+  function evaluate(symbols, bet) {
+    if (!Array.isArray(symbols) || symbols.length !== 3)
+      throw new Error('A spin must have exactly 3 symbols.');
+    if (!Number.isSafeInteger(bet) || bet <= 0) throw new Error('Bet must be a positive integer.');
+
+    var target = null;
+    for (var i = 0; i < symbols.length; i++) {
+      var s = symbols[i];
+      symbolById(s); // Validate.
+      if (s === 'wild') continue;
+      if (target === null) target = s;
+      else if (target !== s) return { isWin: false, winningSymbol: null, payout: 0 };
+    }
+    var winning = target || 'wild';
+    return { isWin: true, winningSymbol: winning, payout: bet * symbolById(winning).payout };
+  }
+
+  function createWallet(startingBalance) {
+    if (!Number.isSafeInteger(startingBalance) || startingBalance < 0) throw new Error('Starting balance must be a nonnegative integer.');
+    var balance = startingBalance;
+    return {
+      get balance() { return balance; },
+      canAfford: function (bet) { return Number.isSafeInteger(bet) && bet > 0 && balance >= bet; },
+      tryPlaceBet: function (bet) {
+        if (!this.canAfford(bet)) return false;
+        balance -= bet; return true;
+      },
+      credit: function (amount) {
+        if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(balance + amount)) {
+          throw new Error('Invalid credit or balance overflow.');
+        }
+        balance += amount;
+      }
+    };
+  }
+
+  var api = {
+    SYMBOLS: SYMBOLS, TOTAL_WEIGHT: TOTAL_WEIGHT, symbolById: symbolById,
+    seededRandom: seededRandom, nextSymbol: nextSymbol,
+    evaluate: evaluate, createWallet: createWallet
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.SlotLogic = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+</script>
+<script>
+(function () {
+  'use strict';
+  var L = window.SlotLogic;
+  var BETS = [10, 25, 50, 100];
+  var wallet = L.createWallet(1000);
+  var betIndex = 0, spinning = false;
+
+  var reelEls = [0, 1, 2].map(function (i) { return document.getElementById('reel-' + i); });
+  var balanceEl = document.getElementById('balance');
+  var betEl = document.getElementById('bet');
+  var lastWinEl = document.getElementById('lastWin');
+  var messageEl = document.getElementById('message');
+  var spinBtn = document.getElementById('spin');
+
+  // Build payout table from the same data the logic uses - no drift.
+  document.getElementById('payouts').innerHTML = L.SYMBOLS.slice().reverse().map(function (s) {
+    return '<tr><td>' + s.glyph + ' ' + s.name + ' ×3</td><td>' + s.payout + '× bet</td></tr>';
+  }).join('');
+
+  function showSymbol(reelEl, id) {
+    var s = L.symbolById(id);
+    reelEl.querySelector('.glyph').textContent = s.glyph;
+    reelEl.querySelector('.name').textContent = s.name;
+  }
+  function refresh(message) {
+    balanceEl.textContent = wallet.balance;
+    betEl.textContent = BETS[betIndex];
+    if (message) messageEl.textContent = message;
+  }
+
+  // Animate one reel with an ease-out symbol cycle, landing on `result`.
+  // Outcome is decided by RNG before animation starts, as in real slots.
+  function spinReel(reelEl, result, duration) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      reelEl.classList.remove('win');
+      showSymbol(reelEl, result);
+      return Promise.resolve();
+    }
+    return new Promise(function (resolve) {
+      var start = performance.now();
+      reelEl.classList.add('spinning');
+      reelEl.classList.remove('win');
+      (function tick(now) {
+        var progress = Math.min((now - start) / duration, 1);
+        showSymbol(reelEl, L.nextSymbol());
+        if (progress < 1) {
+          // Interval grows with progress^2 -> reel visibly decelerates.
+          setTimeout(function () { requestAnimationFrame(tick); }, 30 + 170 * progress * progress);
+        } else {
+          showSymbol(reelEl, result);
+          reelEl.classList.remove('spinning');
+          resolve();
+        }
+      })(start);
+    });
+  }
+
+  spinBtn.addEventListener('click', function () {
+    if (spinning) return;
+    var bet = BETS[betIndex];
+    if (!wallet.tryPlaceBet(bet)) { refresh('Not enough credits for that bet. Reset to play again.'); return; }
+    spinning = true;
+    spinBtn.setAttribute('aria-disabled', 'true');
+    document.querySelectorAll('.controls button:not(#spin)').forEach(function (button) {
+      button.disabled = true;
+    });
+    lastWinEl.textContent = '0';
+    refresh('Spinning…');
+
+    var symbols = [L.nextSymbol(), L.nextSymbol(), L.nextSymbol()];
+    // Reels stop left to right for suspense.
+    spinReel(reelEls[0], symbols[0], 900)
+      .then(function () { return spinReel(reelEls[1], symbols[1], 700); })
+      .then(function () { return spinReel(reelEls[2], symbols[2], 700); })
+      .then(function () {
+        var result = L.evaluate(symbols, bet);
+        if (result.isWin) {
+          wallet.credit(result.payout);
+          lastWinEl.textContent = result.payout;
+          reelEls.forEach(function (el) { el.classList.add('win'); });
+          refresh('WIN! Three ' + L.symbolById(result.winningSymbol).name +
+                  ' pays ' + result.payout + ' credits.');
+        } else {
+          refresh('No match. Spin again!');
+        }
+        spinning = false;
+        spinBtn.removeAttribute('aria-disabled');
+        document.querySelectorAll('.controls button:not(#spin)').forEach(function (button) {
+          button.disabled = false;
+        });
+      });
+  });
+
+  document.getElementById('betUp').addEventListener('click', function () {
+    if (!spinning) { betIndex = Math.min(betIndex + 1, BETS.length - 1); refresh(); }
+  });
+  document.getElementById('betDown').addEventListener('click', function () {
+    if (!spinning) { betIndex = Math.max(betIndex - 1, 0); refresh(); }
+  });
+  document.getElementById('reset').addEventListener('click', function () {
+    if (spinning) return;
+    wallet = L.createWallet(1000);
+    betIndex = 0;
+    lastWinEl.textContent = '0';
+    ['cherry', 'bell', 'seven'].forEach(function (id, index) {
+      reelEls[index].classList.remove('win');
+      showSymbol(reelEls[index], id);
+    });
+    refresh('Balance reset to 1000.');
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>

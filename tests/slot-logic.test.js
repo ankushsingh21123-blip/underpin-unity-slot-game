@@ -6,6 +6,18 @@ const L = require('../web/slot-logic.js');
 let passed = 0;
 function test(name, fn) { fn(); passed++; console.log('ok -', name); }
 
+test('malformed credits cannot corrupt the balance', () => {
+  const w = L.createWallet(1000);
+  for (const bad of ['10', -1, 0.1, NaN, Infinity, null]) {
+    assert.throws(() => L.createWallet(bad));
+    assert.throws(() => w.credit(bad));
+    assert.strictEqual(w.tryPlaceBet(bad), false);
+    assert.throws(() => L.evaluate(['bell', 'bell', 'bell'], bad));
+  }
+  assert.throws(() => w.credit(Number.MAX_SAFE_INTEGER));
+  assert.strictEqual(w.balance, 1000);
+});
+
 // --- Payout table / win logic ---
 test('three cherries pay 5x bet', () => {
   assert.deepStrictEqual(L.evaluate(['cherry', 'cherry', 'cherry'], 10),

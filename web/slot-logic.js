@@ -54,7 +54,7 @@
   function evaluate(symbols, bet) {
     if (!Array.isArray(symbols) || symbols.length !== 3)
       throw new Error('A spin must have exactly 3 symbols.');
-    if (!(bet > 0)) throw new Error('Bet must be positive.');
+    if (!Number.isSafeInteger(bet) || bet <= 0) throw new Error('Bet must be a positive integer.');
 
     var target = null;
     for (var i = 0; i < symbols.length; i++) {
@@ -69,17 +69,19 @@
   }
 
   function createWallet(startingBalance) {
-    if (startingBalance < 0) throw new Error('Starting balance cannot be negative.');
+    if (!Number.isSafeInteger(startingBalance) || startingBalance < 0) throw new Error('Starting balance must be a nonnegative integer.');
     var balance = startingBalance;
     return {
       get balance() { return balance; },
-      canAfford: function (bet) { return bet > 0 && balance >= bet; },
+      canAfford: function (bet) { return Number.isSafeInteger(bet) && bet > 0 && balance >= bet; },
       tryPlaceBet: function (bet) {
         if (!this.canAfford(bet)) return false;
         balance -= bet; return true;
       },
       credit: function (amount) {
-        if (amount < 0) throw new Error('Credit cannot be negative.');
+        if (!Number.isSafeInteger(amount) || amount < 0 || !Number.isSafeInteger(balance + amount)) {
+          throw new Error('Invalid credit or balance overflow.');
+        }
         balance += amount;
       }
     };
